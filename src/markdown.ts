@@ -1,5 +1,6 @@
 import type { VisualSpec } from '@schemacast/core';
 import type { DiffFieldDelta, DiffRowEntry } from '@schemacast/core';
+import { sanitizeReportId } from './inputs.js';
 
 export interface MarkdownOptions {
   reportId: string;
@@ -12,7 +13,7 @@ export interface MarkdownOptions {
 }
 
 export function stickyMarker(reportId: string): string {
-  return `<!-- schemacast-action:${reportId} -->`;
+  return '<!-- schemacast-action:' + escapeHtml(sanitizeReportId(reportId)) + ' -->';
 }
 
 export const FOOTER =
@@ -23,7 +24,20 @@ function escapeHtml(value: string): string {
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const MAX_TEXT_LENGTH = 500;
+
+/** Escapes untrusted text for Markdown: no HTML, links, images, mentions, or new blocks. */
+function escapeMarkdown(value: string): string {
+  const text = value.length > MAX_TEXT_LENGTH ? value.slice(0, MAX_TEXT_LENGTH - 1) + '…' : value;
+  return escapeHtml(text)
+    .replace(/[\\`[\]!*_~]/g, (c) => '\\' + c)
+    .replace(/\|/g, '\\|')
+    .replace(/\r\n|[\r\n\u2028\u2029]/g, ' ')
+    .replace(/@/g, '&#64;');
 }
 
 /** Escapes text for use inside a Markdown table cell or inline text. */
@@ -38,7 +52,7 @@ export function escapeCell(value: unknown): string {
       text = String(value);
     }
   } else text = String(value);
-  return escapeHtml(text).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ').replace(/@/g, '&#64;');
+  return escapeMarkdown(text);
 }
 
 function fmtNumber(n: number): string {
@@ -64,19 +78,33 @@ export function diffSummaryLine(spec: VisualSpec): string | undefined {
   return `Diff: +${s.added} added · ~${s.changed} changed · -${s.removed} removed`;
 }
 
-function imageBlock(alt: string, lightUrl?: string, darkUrl?: string): string | undefined {
-  const a = escapeHtml(alt);
+/** Only absolute HTTPS URLs are allowed as image sources. */
+function safeImageUrl(url: string | undefined): string | undefined {
+  if (!url) return undefined;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password) return undefined;
+    return escapeHtml(url);
+  } catch {
+    return undefined;
+  }
+}
+
+function imageBlock(alt: string, rawLightUrl?: string, rawDarkUrl?: string): string | undefined {
+  const a = escapeHtml(alt).replace(/\r\n|[\r\n\u2028\u2029]/g, ' ');
+  const lightUrl = safeImageUrl(rawLightUrl);
+  const darkUrl = safeImageUrl(rawDarkUrl);
   if (lightUrl && darkUrl) {
     return [
       '<picture>',
-      `  <source media="(prefers-color-scheme: dark)" srcset="${darkUrl}">`,
-      `  <source media="(prefers-color-scheme: light)" srcset="${lightUrl}">`,
-      `  <img alt="${a}" src="${lightUrl}">`,
+      '  <source media="(prefers-color-scheme: dark)" srcset="' + darkUrl + '">',
+      '  <source media="(prefers-color-scheme: light)" srcset="' + lightUrl + '">',
+      '  <img alt="' + a + '" src="' + lightUrl + '">',
       '</picture>',
     ].join('\n');
   }
   const single = lightUrl ?? darkUrl;
-  if (single) return `<img alt="${a}" src="${single}">`;
+  if (single) return '<img alt="' + a + '" src="' + single + '">';
   return undefined;
 }
 
@@ -124,7 +152,7 @@ function rowDeltaTable(rows: DiffRowEntry[], maxRows: number): string[] {
           return `${escapeCell(c.field)}: ${escapeCell(c.before)} → ${escapeCell(c.after)}${delta ? ` (${delta})` : ''}`;
         })
         .join('; ');
-      return [`\`${escapeCell(r.key)}\``, r.kind, details];
+      return [escapeCell(r.key), r.kind, details];
     }),
   );
   const total = interesting.length > 0 ? interesting.length : rows.length;
@@ -197,7 +225,7 @@ export function fallbackSummary(spec: VisualSpec, maxRows = 12): string {
 
 export function buildMarkdown(spec: VisualSpec, options: MarkdownOptions): string {
   const parts: string[] = [stickyMarker(options.reportId)];
-  if (options.title) parts.push(`### ${escapeHtml(options.title).replace(/\r?\n/g, ' ')}`);
+  if (options.title) parts.push('### ' + escapeMarkdown(options.title));
 
   const image = imageBlock(options.title ?? 'Schemacast visual', options.lightUrl, options.darkUrl);
   if (image) parts.push(image);

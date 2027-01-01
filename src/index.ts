@@ -2,7 +2,7 @@ import * as core from '@actions/core';
 import * as github from '@actions/github';
 import { realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { parseInputs, type ActionInputs } from './inputs.js';
+import { parseInputs, sanitizeReportId, type ActionInputs } from './inputs.js';
 import { renderReport, type RenderResult } from './render.js';
 import { buildMarkdown } from './markdown.js';
 import {
@@ -13,6 +13,7 @@ import {
   type UploadResult,
 } from './storage.js';
 import { postPrComment, type CommentClient } from './github.js';
+import { redactJson, redactToken } from './redact.js';
 
 export interface RunContext {
   owner: string;
@@ -45,7 +46,36 @@ function scopeFor(ctx: RunContext): string {
 }
 
 export async function run(deps: RunDeps): Promise<RunResult> {
+  const token = deps.readInput('token').trim();
+  if (token === '') return runAction(deps);
+  const red = (text: string): string => redactToken(text, token);
+  const safeDeps: RunDeps = {
+    ...deps,
+    log: {
+      warning: (m) => deps.log.warning(red(m)),
+      info: (m) => deps.log.info(red(m)),
+    },
+    writeSummary: (m) => deps.writeSummary(red(m)),
+    setOutput: (name, value) => deps.setOutput(name, red(value)),
+  };
+  try {
+    return await runAction(safeDeps);
+  } catch (err) {
+    // Drop the original cause: it may contain the token.
+    // eslint-disable-next-line preserve-caught-error
+    throw new Error(red(err instanceof Error ? err.message : String(err)));
+  }
+}
+
+async function runAction(deps: RunDeps): Promise<RunResult> {
   const inputs = parseInputs(deps.readInput, deps.cwd ? { cwd: deps.cwd } : {});
+  const red = (text: string): string => redactToken(text, inputs.token);
+  if (inputs.token !== '') {
+    inputs.after = redactJson(inputs.after, inputs.token);
+    if (inputs.hasBefore) inputs.before = redactJson(inputs.before, inputs.token);
+    if (inputs.title !== undefined) inputs.title = red(inputs.title);
+    inputs.reportId = sanitizeReportId(red(inputs.reportId).replace(/\[REDACTED\]/g, 'REDACTED'));
+  }
   const render = renderReport(inputs);
 
   let upload: UploadResult = { paths: [] };
@@ -79,12 +109,14 @@ export async function run(deps: RunDeps): Promise<RunResult> {
     }
   }
 
-  const markdown = buildMarkdown(render.spec, {
-    reportId: inputs.reportId,
-    title: inputs.title,
-    lightUrl: upload.lightUrl,
-    darkUrl: upload.darkUrl,
-  });
+  const markdown = red(
+    buildMarkdown(render.spec, {
+      reportId: inputs.reportId,
+      title: inputs.title,
+      lightUrl: upload.lightUrl,
+      darkUrl: upload.darkUrl,
+    }),
+  );
 
   await deps.writeSummary(markdown);
 
@@ -153,10 +185,12 @@ function defaultDeps(): RunDeps {
 }
 
 export async function main(): Promise<void> {
+  const token = core.getInput('token').trim();
   try {
+    if (token !== '') core.setSecret(token);
     await run(defaultDeps());
   } catch (err) {
-    core.setFailed(err instanceof Error ? err.message : String(err));
+    core.setFailed(redactToken(err instanceof Error ? err.message : String(err), token));
   }
 }
 

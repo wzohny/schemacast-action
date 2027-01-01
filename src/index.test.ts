@@ -80,7 +80,7 @@ const after = JSON.stringify([
 
 describe('run', () => {
   it('diff + orphan-branch + sticky: uploads SVGs, embeds picture, comments, sets outputs', async () => {
-    const h = harness({ after, before, token: 't', title: 'Revenue' });
+    const h = harness({ after, before, token: 'test-token-value', title: 'Revenue' });
     const res = await run(h.deps);
     expect(res.render.spec.diff?.status).toBe('aligned');
     expect(h.summaries).toHaveLength(1);
@@ -98,7 +98,7 @@ describe('run', () => {
   });
 
   it('svg-storage none: no repo writes, inline fallback table, single snapshot outputs empty diff', async () => {
-    const h = harness({ after, token: 't', 'svg-storage': 'none' });
+    const h = harness({ after, token: 'test-token-value', 'svg-storage': 'none' });
     await run(h.deps);
     expect(h.git.getRef).not.toHaveBeenCalled();
     expect(h.summaries[0]).not.toContain('<img');
@@ -108,7 +108,7 @@ describe('run', () => {
   });
 
   it('theme dark only: dark path set, light path empty, single img', async () => {
-    const h = harness({ after, token: 't', theme: 'dark' });
+    const h = harness({ after, token: 'test-token-value', theme: 'dark' });
     await run(h.deps);
     expect(h.outputs['svg-light-path']).toBe('');
     expect(h.outputs['svg-dark-path']).toMatch(/default-dark\.svg$/);
@@ -117,21 +117,21 @@ describe('run', () => {
   });
 
   it('summary-only: writes summary but no PR comment', async () => {
-    const h = harness({ after, token: 't', 'comment-mode': 'summary-only' });
+    const h = harness({ after, token: 'test-token-value', 'comment-mode': 'summary-only' });
     await run(h.deps);
     expect(h.summaries).toHaveLength(1);
     expect(h.issues.createComment).not.toHaveBeenCalled();
   });
 
   it('non-PR run stores SVGs under run-<id>', async () => {
-    const h = harness({ after, token: 't' }, 0);
+    const h = harness({ after, token: 'test-token-value' }, 0);
     await run(h.deps);
     expect(h.summaries[0]).toContain('/c0ffee/run-99/default-light.svg');
     expect(h.issues.createComment).not.toHaveBeenCalled();
   });
 
   it('read-only token (fork PR): falls back to Markdown-only and does not throw', async () => {
-    const h = harness({ after, before, token: 't' }, 4, 403);
+    const h = harness({ after, before, token: 'test-token-value' }, 4, 403);
     await expect(run(h.deps)).resolves.toBeDefined();
     expect(h.summaries[0]).not.toContain('<img');
     expect(h.summaries[0]).toContain('Diff: +0 added');

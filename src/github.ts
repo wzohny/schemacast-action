@@ -89,7 +89,9 @@ export async function postPrComment(
     if (mode === 'sticky') {
       const marker = stickyMarker(reportId);
       const comments = await listAllComments(client, owner, repo, prNumber);
-      const existing = comments.find((c) => typeof c.body === 'string' && c.body.includes(marker));
+      const existing = comments.find(
+        (c) => typeof c.body === 'string' && c.body.startsWith(marker),
+      );
       if (existing) {
         await client.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body });
         log.info(`Updated sticky comment #${existing.id} on PR #${prNumber}.`);
