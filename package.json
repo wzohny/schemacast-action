@@ -1,0 +1,36 @@
+{
+  "name": "schemacast-action",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Schemacast Visual Diff — GitHub Action that turns CI JSON and before/after diffs into light/dark SVG visuals and PR summaries.",
+  "license": "MIT",
+  "author": "Wael Zohny",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "vitest run",
+    "build": "node scripts/build.mjs",
+    "verify": "pnpm typecheck && pnpm lint && pnpm test && pnpm build"
+  },
+  "dependencies": {
+    "@actions/core": "^3.0.1",
+    "@actions/github": "^9.1.1",
+    "@schemacast/core": "0.12.1"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.1",
+    "prettier": "^3.10.3",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.79.0",
+    "vitest": "^3.2.7"
+  }
+}

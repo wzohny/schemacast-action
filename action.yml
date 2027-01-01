@@ -1,0 +1,75 @@
+name: 'Schemacast Visual Diff'
+description: 'Turn any CI JSON or before/after diff into crisp light/dark SVG visuals and PR summaries — zero browser, zero config.'
+author: 'Wael Zohny'
+
+branding:
+  icon: 'bar-chart-2'
+  color: 'blue'
+
+inputs:
+  after:
+    description: 'Path to the current JSON file, or an inline JSON string.'
+    required: true
+  before:
+    description: 'Optional path to the baseline JSON file, or an inline JSON string, for a visual diff.'
+    required: false
+  title:
+    description: 'Optional heading for the PR comment and Job Summary.'
+    required: false
+  key-field:
+    description: 'Explicit key field used by castDiff to align rows.'
+    required: false
+  theme:
+    description: "SVG theme: 'auto' (light + dark, follows the viewer's GitHub theme), 'light', or 'dark'."
+    required: false
+    default: 'auto'
+  width:
+    description: 'SVG width in pixels (positive integer).'
+    required: false
+    default: '720'
+  height:
+    description: 'SVG height in pixels (positive integer).'
+    required: false
+    default: '420'
+  comment-mode:
+    description: "PR comment behavior: 'sticky' (update one comment per report-id), 'new' (always post a new comment), or 'summary-only' (Job Summary only)."
+    required: false
+    default: 'sticky'
+  report-id:
+    description: 'Identifier for the sticky comment marker and SVG asset paths. Use distinct ids for multiple reports on one PR.'
+    required: false
+    default: 'default'
+  svg-storage:
+    description: "Where to store SVG images: 'orphan-branch' (commit to a dedicated branch) or 'none' (Markdown only, no repo writes)."
+    required: false
+    default: 'orphan-branch'
+  svg-branch:
+    description: "Branch used to store SVG images when svg-storage is 'orphan-branch'."
+    required: false
+    default: 'schemacast-reports'
+  token:
+    description: 'GitHub token used to upload SVGs and post PR comments.'
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  archetype:
+    description: 'Archetype of the rendered primary view (for example bar-chart, kpi-grid, table).'
+  diff-status:
+    description: "Diff status when 'before' is provided: 'aligned' or 'incompatible'. Empty for single snapshots."
+  diff-added:
+    description: "Number of added entries in the diff. Empty when 'before' is not provided."
+  diff-changed:
+    description: "Number of changed entries in the diff. Empty when 'before' is not provided."
+  diff-removed:
+    description: "Number of removed entries in the diff. Empty when 'before' is not provided."
+  svg-light-path:
+    description: 'Local path of the generated light SVG (empty when theme is dark).'
+  svg-dark-path:
+    description: 'Local path of the generated dark SVG (empty when theme is light).'
+  summary:
+    description: 'The Markdown summary written to the Job Summary and PR comment.'
+
+runs:
+  using: 'node20'
+  main: 'dist/index.js'
