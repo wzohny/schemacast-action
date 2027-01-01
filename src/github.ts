@@ -31,16 +31,6 @@ export interface CommentClient {
       }): Promise<unknown>;
     };
   };
-  paginate?<T>(
-    fn: (params: {
-      owner: string;
-      repo: string;
-      issue_number: number;
-      per_page?: number;
-      page?: number;
-    }) => Promise<{ data: T[] }>,
-    params: { owner: string; repo: string; issue_number: number; per_page?: number },
-  ): Promise<T[]>;
 }
 
 export interface CommentTarget {
@@ -58,9 +48,6 @@ async function listAllComments(
   prNumber: number,
 ): Promise<IssueComment[]> {
   const params = { owner, repo, issue_number: prNumber, per_page: 100 };
-  if (client.paginate) {
-    return client.paginate<IssueComment>((p) => client.rest.issues.listComments(p), params);
-  }
   const all: IssueComment[] = [];
   for (let page = 1; page <= 50; page++) {
     const res = await client.rest.issues.listComments({ ...params, page });
@@ -104,9 +91,18 @@ export async function postPrComment(
   } catch (err) {
     const status = errorStatus(err);
     const detail = err instanceof Error ? err.message : String(err);
+    const hint =
+      status === 401 || status === 403 || status === 404
+        ? 'This usually means the token is read-only (for example on pull requests from forks). '
+        : '';
     log.warning(
-      `Could not post the PR comment on #${prNumber}${status ? ` (HTTP ${status})` : ''}: ${detail}. ` +
-        'This usually means the token is read-only (for example on pull requests from forks). ' +
+      'Could not post the PR comment on #' +
+        prNumber +
+        (status ? ' (HTTP ' + status + ')' : '') +
+        ': ' +
+        detail +
+        '. ' +
+        hint +
         'The Job Summary still contains the report.',
     );
     return 'failed';

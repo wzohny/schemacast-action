@@ -61,14 +61,81 @@ describe('postPrComment', () => {
     expect(issues.createComment).not.toHaveBeenCalled();
   });
 
-  it('sticky: uses paginate when available', async () => {
+  it('sticky: paginates comments directly without using a wrapper function', async () => {
     const { client, issues } = mockClient();
-    const paginate = vi.fn(async () => [{ id: 3, body: '<!-- schemacast-action:perf -->' }]);
+    const first = Array.from({ length: 100 }, (_, i) => ({ id: i + 1, body: 'unrelated' }));
+    issues.listComments.mockImplementation((async (p: { page?: number }) => ({
+      data: p.page === 1 ? first : [{ id: 300, body: '<' + '!-- schemacast-action:perf -->' }],
+    })) as never);
+    const paginate = vi.fn(() => {
+      throw new Error('paginate should not be called');
+    });
     (client as { paginate?: unknown }).paginate = paginate;
     const out = await postPrComment(client, target, 'sticky', 'perf', body, log());
-    expect(paginate).toHaveBeenCalled();
-    expect(issues.listComments).not.toHaveBeenCalled();
+    expect(paginate).not.toHaveBeenCalled();
+    expect(issues.listComments).toHaveBeenCalledTimes(2);
+    expect(issues.listComments).toHaveBeenLastCalledWith({
+      owner: 'o',
+      repo: 'r',
+      issue_number: 5,
+      per_page: 100,
+      page: 2,
+    });
+    expect(issues.updateComment).toHaveBeenCalledWith({
+      owner: 'o',
+      repo: 'r',
+      comment_id: 300,
+      body,
+    });
     expect(out).toBe('updated');
+  });
+
+  it('sticky: works with the real Octokit pagination in an offline client', async () => {
+    const github = await import('@actions/github');
+    const requests: string[] = [];
+    let created = '';
+    const octokit = github.getOctokit('dummy-token', {
+      request: {
+        fetch: async (input: string | URL | Request, init?: RequestInit) => {
+          const url = String(input instanceof Request ? input.url : input);
+          const method = init?.method ?? (input instanceof Request ? input.method : 'GET');
+          requests.push(method + ' ' + url);
+          if (method === 'GET') {
+            return new Response('[]', {
+              status: 200,
+              headers: { 'content-type': 'application/json' },
+            });
+          }
+          created = String(init?.body ?? '');
+          return new Response(JSON.stringify({ id: 1 }), {
+            status: 201,
+            headers: { 'content-type': 'application/json' },
+          });
+        },
+      },
+    });
+    const l = log();
+    const out = await postPrComment(
+      octokit as unknown as CommentClient,
+      target,
+      'sticky',
+      'perf',
+      body,
+      l,
+    );
+    expect(l.warning).not.toHaveBeenCalled();
+    expect(out).toBe('created');
+    expect(requests.some((r) => r.startsWith('POST '))).toBe(true);
+    expect(created).toContain('schemacast-action:perf');
+  });
+
+  it('does not blame permissions for non-permission errors', async () => {
+    const { client, issues } = mockClient();
+    issues.listComments.mockRejectedValueOnce(new Error('unexpected failure'));
+    const l = log();
+    await postPrComment(client, target, 'sticky', 'perf', body, l);
+    expect(l.warning.mock.calls[0]?.[0]).toContain('unexpected failure');
+    expect(l.warning.mock.calls[0]?.[0]).not.toContain('read-only');
   });
 
   it('new: always creates a comment without listing', async () => {
